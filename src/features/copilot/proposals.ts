@@ -1,4 +1,4 @@
-import matches from '@/generated/proposal.js'
+import matches from '@/generated/proposal.cjs'
 import { approvedSubset, parseProposal } from '@/contract/review'
 import { dayNumber, moveOccurrence, mondayWeekday, plannerDate } from '@/contract/calendar'
 import { identity, row, type Session, type Records } from '@/session/model'
