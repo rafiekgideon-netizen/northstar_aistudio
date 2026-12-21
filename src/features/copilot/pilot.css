@@ -379,3 +379,44 @@ body:has(.pilot-success) .live .toast {
 @media (max-height: 760px) {
   .pilot:has(.pilot-decision) .pilot-footer { position: static; }
 }
+
+.pilot-brief-summary {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+  gap: 10px;
+}
+.pilot-brief-grid {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.pilot-brief-grid > div {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-hairline);
+}
+.pilot-brief-grid dt {
+  font: var(--metric);
+  font-size: 0.75rem;
+  color: var(--color-secondary);
+}
+.pilot-brief-grid dd {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.pilot-brief-steps {
+  display: grid;
+  gap: 4px;
+}
+.pilot-brief-steps ul {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9375rem;
+  color: var(--color-ink);
+}
+

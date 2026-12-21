@@ -11,15 +11,16 @@ import { MAX_BYTES, RecoveryError, expectSafe } from './codec'
 import { exportBackup, previewRestore, type Preview } from './portable'
 import { applyRestore, latestPoint, manualRollback } from './restore'
 import { runDiagnostics, type Result } from './diagnostics'
+import { deviceTimeZone, timeZoneLabel } from '@/ui/format'
 import './recovery.css'
 
-const time = new Intl.DateTimeFormat('en-ZA', {
-  timeZone: 'Africa/Johannesburg',
+const time = new Intl.DateTimeFormat(undefined, {
+  timeZone: deviceTimeZone(),
   dateStyle: 'medium',
   timeStyle: 'medium',
   hourCycle: 'h23',
 })
-const stamp = (date: string) => time.format(new Date(date)) + ' SAST'
+const stamp = (date: string) => time.format(new Date(date)) + ' ' + timeZoneLabel(date)
 const message = (e: unknown) =>
   e instanceof RecoveryError
     ? e.message

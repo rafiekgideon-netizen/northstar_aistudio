@@ -66,7 +66,13 @@ function workerAPI(): ServiceWorkerContainer | undefined {
 function register() {
   // Provider mounts this bridge only inside an opened personal database.
   publish({ availability: 'checking' })
-  if (process.env.NODE_ENV !== 'production') {
+  let embedded = false
+  try {
+    embedded = window.self !== window.top
+  } catch {
+    embedded = true
+  }
+  if (!import.meta.env.PROD || embedded) {
     publish({ availability: 'development' })
     return
   }

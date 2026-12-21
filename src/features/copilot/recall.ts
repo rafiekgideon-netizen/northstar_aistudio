@@ -2,7 +2,7 @@ import { dayNumber, mondayWeekday, plannerDate } from '@/contract/calendar'
 import { budgetDate } from '@/contract/budget'
 import type { DateKey, IncomeSource, MonthKey } from '@/types/planner'
 import type { Session } from '@/session/model'
-import { money, prettyDate } from '@/ui/format'
+import { money, prettyDate, deviceTimeZone } from '@/ui/format'
 import {
   byMonth,
   graph,
@@ -299,7 +299,7 @@ export function answer(s: Session, q: Query, aliases: Alias[]) {
       if (due?.dueDate) {
         const date = new Date(due.dueDate + 'T12:00:00Z').toLocaleDateString('en-ZA', {
           weekday: 'long',
-          timeZone: 'Africa/Johannesburg',
+          timeZone: deviceTimeZone(),
         })
         facts.push(
           due.label + ' · ' + money(due.amountCents) + ' due ' + date + ' ' + prettyDate(due.dueDate) + '.',

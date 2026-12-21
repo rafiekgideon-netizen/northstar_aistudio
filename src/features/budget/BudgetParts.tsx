@@ -2,7 +2,7 @@
 import { ChevronRight } from 'lucide-react'
 import { memo, useRef, useCallback, useLayoutEffect, type ReactNode } from 'react'
 import type { MonthKey, DateKey, BudgetGroup, RunwayEstimate } from '@/types/planner'
-import { money, prettyDate } from '@/ui/format'
+import { money, prettyDate, deviceTimeZone } from '@/ui/format'
 import { transactions } from './selectors'
 
 export const groups: Record<BudgetGroup, string> = {
@@ -17,7 +17,7 @@ export const months = Array.from(
 export const monthName = (m: MonthKey) =>
   new Date(m + '-01T12:00:00Z').toLocaleDateString('en-ZA', {
     month: 'long',
-    timeZone: 'Africa/Johannesburg',
+    timeZone: deviceTimeZone(),
   })
 export const fmt = (n: number | null) => (n === null ? 'Unknown' : money(n))
 export const sign = (n: number) => (n > 0 ? '+' + money(n) : money(n))
@@ -105,7 +105,7 @@ export function Item({
 const txDate = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
-  timeZone: 'Africa/Johannesburg',
+  timeZone: deviceTimeZone(),
 })
 const TransactionRow = memo(function TransactionRow({
   id,

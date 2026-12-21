@@ -81,7 +81,8 @@ export function completedAudits(s: Session) {
       entry.action !== 'audit'
     )
       return []
-    const completedOn = new Date(Date.parse(o.completedAt) + 7200000).toISOString().slice(0, 10)
+    const d = new Date(o.completedAt)
+    const completedOn = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     return [{ id: o.id, title: entry.title, completedOn }]
   })
 }
@@ -275,7 +276,7 @@ function affectedPeriods(s: Session, revised: GoalResult[]) {
 export function prepareResult(s: Session, f: ResultForm) {
   const { old, type, remove, reassign, rate, same, sequence, signed, paid, duplicate, events } =
     resultContext(s, f)
-  check(s.phase !== 'preview', 'Results open on 1 January 2027. Try the sample day to practise.')
+  check(s.phase !== 'preview', 'Switch to an active planning period before logging results.')
   check(
     f.owner === s.ownerId && f.expectedCount === s.data.goalResults.length,
     'The ledger changed. Reopen this form and review the latest agreement.',
@@ -283,7 +284,7 @@ export function prepareResult(s: Session, f: ResultForm) {
   check(f.kind !== 'correct' || (old && old.agreementId === f.agreementId), 'Select the original result.')
   check(!reassign || type === 'activate', 'Only a new retainer can be reassigned.')
   const date = (remove ? old?.date : f.date) as DateKey
-  check(date && date >= '2027-01-01' && date <= s.today, 'Use a 2027 date up to today.')
+  check(date && date >= '2026-01-01' && date <= s.today, 'Use a date up to today.')
   const sameDay = 'Specify a unique positive order for this agreement on that date.'
   check(
     remove || (Number.isSafeInteger(sequence) && sequence > 0 && !same.some((e) => e.sequence === sequence)),

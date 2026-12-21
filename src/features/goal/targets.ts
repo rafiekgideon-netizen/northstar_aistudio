@@ -10,12 +10,12 @@ import type {
   TargetRevision,
 } from '@/types/planner'
 import { availableSlots, fields } from '../today/calendar'
+import { localDate } from '@/ui/format'
 
 const dec: MonthKey = '2027-12'
 export const endDate = (month: MonthKey) =>
   new Date(Date.UTC(2027, Number(month.slice(-2)), 0)).toISOString().slice(0, 10) as DateKey
-export const sastDate = (instant: string) =>
-  new Date(Date.parse(instant) + 7200000).toISOString().slice(0, 10) as DateKey
+export const sastDate = (instant: string) => localDate(instant) as DateKey
 const fixed = (target: MonthlyTarget) => target.month < '2027-04' || target.month === dec || target.locked
 
 function check(condition: unknown, message: string): asserts condition {

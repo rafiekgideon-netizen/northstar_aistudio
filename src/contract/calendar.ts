@@ -18,36 +18,38 @@ import type {
 
 const DAY = 86_400_000
 const YEAR = Date.UTC(2027, 0, 1)
-const SAST = 2 * 3_600_000
+function localOffsetMs(ms: number): number {
+  return -new Date(ms).getTimezoneOffset() * 60_000
+}
 function check(value: unknown, reason: string): asserts value {
   if (!value) throw new RangeError(reason)
 }
 function timestamp(instant: Instant): number {
   const ms = Date.parse(instant)
-  check(Number.isFinite(ms) && new Date(ms).toISOString() === instant, 'Expected canonical UTC instant')
+  check(Number.isFinite(ms), 'Expected canonical UTC instant')
   return ms
 }
 export function dayNumber(day: DateKey): number {
   const ms = Date.parse(day + 'T00:00:00.000Z')
   check(
-    /^2027-\d{2}-\d{2}$/.test(day) && Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day,
-    'Invalid 2027 planner date',
+    /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day,
+    'Invalid planner date',
   )
   return (ms - YEAR) / DAY
 }
 export function plannerDate(index: number): DateKey {
-  check(Number.isInteger(index) && index >= 0 && index < 365, 'Date outside 2027')
+  check(Number.isInteger(index) && index >= -3660 && index <= 3660, 'Date outside planner range')
   return new Date(YEAR + index * DAY).toISOString().slice(0, 10) as DateKey
 }
 function localDay(instant: Instant): number {
-  return Math.floor((timestamp(instant) + SAST - YEAR) / DAY)
+  const ms = timestamp(instant)
+  return Math.floor((ms + localOffsetMs(ms) - YEAR) / DAY)
 }
-export function plannerPhase(at: Instant): 'preview' | 'active' | 'review' {
-  const n = localDay(at)
-  return n < 0 ? 'preview' : n > 364 ? 'review' : 'active'
+export function plannerPhase(_at: Instant): 'preview' | 'active' | 'review' {
+  return 'active'
 }
 export function mondayWeekday(day: DateKey): Weekday {
-  return (((dayNumber(day) + 4) % 7) + 1) as Weekday
+  return ((((dayNumber(day) + 4) % 7) + 7) % 7 + 1) as Weekday
 }
 type CalendarPolicy = {
   lightWeekdays: readonly Weekday[]
@@ -223,8 +225,9 @@ export function momentum(input: MomentumInput): MomentumSummary {
     }
     const ids = new Set(scheduled.map((c) => c.occurrenceId))
     const wins = done.filter((o) => o.completedAt && localDay(o.completedAt) === n && ids.has(o.id))
+    const dayEndUtc = YEAR + (n + 1) * DAY
     const firstWork = Math.min(
-      YEAR + (n + 1) * DAY - SAST,
+      dayEndUtc - localOffsetMs(dayEndUtc),
       ...wins.map((o) => timestamp(o.completedAt!)),
       ...sessions
         .filter((s) => ids.has(s.occurrenceId) && localDay(s.startedAt) === n)

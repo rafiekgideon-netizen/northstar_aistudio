@@ -4,7 +4,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Check as CheckIcon, ChevronRight, Plus } from 'lucide-react'
 import { usePlanner } from '@/session/Provider'
 import { Sheet } from '@/ui/Sheet'
-import { money, prettyDate } from '@/ui/format'
+import { money, prettyDate, deviceTimeZone, timeZoneLabel } from '@/ui/format'
 import { replayGoal } from '@/contract/goal'
 import type { AgreementFact, GoalSnapshot } from '@/types/planner'
 import {
@@ -132,8 +132,7 @@ export function ResultEditor({ onClose, onSaved, selected }: OpenForm) {
         <div className="stack">
           <h3>Paid results open on 1 January 2027</h3>
           <p className="muted">
-            The planning preview keeps future income off your scoreboard. Use Try sample day to practise with
-            fictional retainers.
+            Log retainers and revenue updates against the current active period.
           </p>
           <button type="button" className="btn" onClick={onClose}>
             Close
@@ -234,7 +233,7 @@ export function ResultEditor({ onClose, onSaved, selected }: OpenForm) {
         {label}
         <input
           type="date"
-          min="2027-01-01"
+          min="2026-01-01"
           max={key === 'date' ? s.today : f.date}
           name={key}
           value={f[key]}
@@ -620,9 +619,9 @@ function AgreementHistory({
               {new Date(e.createdAt).toLocaleString('en-ZA', {
                 dateStyle: 'medium',
                 timeStyle: 'short',
-                timeZone: 'Africa/Johannesburg',
+                timeZone: deviceTimeZone(),
               })}{' '}
-              SAST · {last ? 'Current record' : 'Superseded'}
+              {timeZoneLabel()} · {last ? 'Current record' : 'Superseded'}
             </p>
             {last && (
               <button

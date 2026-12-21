@@ -2,7 +2,7 @@ import { dayNumber, mondayWeekday, plannerDate, occupiedMinutes } from '@/contra
 import { replayGoal } from '@/contract/goal'
 import { weeks, endDate } from '@/features/goal/targets'
 import { activeProtection, dayEntries, draftTiming, fields, suggestTime } from '@/features/today/calendar'
-import { money } from '@/ui/format'
+import { money, deviceTimeZone } from '@/ui/format'
 import type { Session } from '@/session/model'
 import type {
   DateKey,
@@ -160,7 +160,7 @@ export function prompt(s: Session) {
       task: 'Return only JSON matching the reply shape. Suggest one 25-minute LAIS prospect audit per available week. Never invent a slot, approval or result. Use distinct alphanumeric keys. Up to 100 changes and 64 KiB. If no slots fit, explain why instead.',
       month: t.month,
       reference: s.date,
-      timezone: 'Africa/Johannesburg',
+      timezone: deviceTimeZone(),
       remainingMRRCents: mrr,
       remainingClients: clients,
       dailyAuditLimit: s.capacity,

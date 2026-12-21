@@ -1,0 +1,6 @@
+{
+  "name": "NORTHSTAR 27",
+  "description": "Plan today. Track paid recurring revenue and active clients throughout 2027.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -64,8 +64,8 @@ export async function readStatement(
     check()
     if (!crypto.subtle)
       throw new ReaderProblem('Open the installed app or a secure local connection to read files.')
-    const moduleURL = '/reader/pdf.mjs'
-    const pdf: typeof import('pdfjs-dist') = await import(/* webpackIgnore: true */ moduleURL).catch(() => {
+    const moduleURL = `${'/reader'}/pdf.mjs`
+    const pdf: typeof import('pdfjs-dist') = await import(/* @vite-ignore */ moduleURL).catch(() => {
       throw new ReaderProblem('The local PDF reader is unavailable. Retry or use manual entry.')
     })
     check()

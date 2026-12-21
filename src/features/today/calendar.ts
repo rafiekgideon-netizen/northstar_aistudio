@@ -29,6 +29,7 @@ import {
   undoOccurrence,
 } from '@/contract/calendar'
 import { row, type Session } from '@/session/model'
+import { localDateTimeIso } from '@/ui/format'
 
 export type EntryInput = EntryFields & {
   timing: DatedTiming
@@ -44,7 +45,7 @@ export class ReviewRequired extends Error {}
 function requireThat(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message)
 }
-const local = (at: Instant) => new Date(Date.parse(at) + 7_200_000).toISOString()
+const local = (at: Instant) => localDateTimeIso(at)
 const openOrDone = (o: Occurrence) => !o.deletedAt && (o.status === 'open' || o.status === 'completed')
 const clock = (m: number) => [Math.floor(m / 60), m % 60].map((i) => String(i).padStart(2, '0')).join(':')
 const touches = (o: Occurrence, date: DateKey) =>

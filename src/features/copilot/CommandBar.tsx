@@ -1,10 +1,10 @@
 'use client'
 import { useRef, useState, useLayoutEffect } from 'react'
-import { ArrowUpRight, Clipboard, HardDrive, Plus, CalendarRange, ChevronRight } from 'lucide-react'
+import { ArrowUpRight, Clipboard, HardDrive, Plus, CalendarRange, ChevronRight, Sparkles } from 'lucide-react'
 import { usePlanner } from '@/session/Provider'
 import { PillarIcon } from '@/ui/PillarIcon'
 import { Sheet } from '@/ui/Sheet'
-import { clock, money, prettyDate } from '@/ui/format'
+import { clock, money, prettyDate, deviceTimeZone, timeZoneLabel } from '@/ui/format'
 import { useTools, type PilotMode } from '@/shell/Tools'
 import { navigate } from '@/shell/navigation'
 import { dayEntries, fields } from '../today/calendar'
@@ -17,6 +17,8 @@ import { isQuestion } from './recall'
 import { useNode, type Gate, type Send } from './node/useNode'
 import { NodePortrait } from './node/Artwork'
 import { answer, canAnswer } from './answers'
+import { askNodeAI, collectDailySignals, type NodeAIReply } from './ai'
+import { useLiveWorkspace } from '@/lib/WorkspaceContext'
 import { dayNumber, plannerDate } from '@/contract/calendar'
 import './pilot.css'
 
@@ -59,7 +61,8 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
     setCopying(false)
     node.input()
   }
-  const { s, selectDate } = usePlanner()
+  const { s, selectDate, cloudSync } = usePlanner()
+  const { calendar, gmail } = useLiveWorkspace()
   const reply = submitted ? answer(s, submitted.query) : null
   const { openCapture, openResult, openBudget, openReview } = useTools()
   const [scope, setScope] = useState<PilotMode>(mode)
@@ -70,6 +73,10 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
   function retireDecision() {
     decision.current?.abort()
     decision.current = null
+    aiAbort.current?.abort()
+    aiAbort.current = null
+    briefAbort.current?.abort()
+    briefAbort.current = null
   }
   useLayoutEffect(() => retireDecision, [])
   const [pending, setPending] = useState<{ draft: Pending; send: Send; signal: AbortSignal } | null>(null)
@@ -78,6 +85,14 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
   const [turn, setTurn] = useState(0)
   const [error, setError] = useState('')
   const [monthError, setMonthError] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiReply, setAiReply] = useState<NodeAIReply | null>(null)
+  const [aiError, setAiError] = useState('')
+  const [briefReply, setBriefReply] = useState<NodeAIReply | null>(null)
+  const [briefLoading, setBriefLoading] = useState(false)
+  const [briefError, setBriefError] = useState('')
+  const aiAbort = useRef<AbortController | null>(null)
+  const briefAbort = useRef<AbortController | null>(null)
   const [copied, setCopied] = useState('')
   const [redacted, setRedacted] = useState<string | null>(null)
   const [raw, setRaw] = useState('')
@@ -103,9 +118,10 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
   const month = new Date(t.month + '-01T12:00:00Z').toLocaleDateString('en-GB', {
     month: 'long',
     year: 'numeric',
-    timeZone: 'Africa/Johannesburg',
+    timeZone: deviceTimeZone(),
   })
   const brief = scope === 'daily' || scope === 'command'
+  const signals = brief ? collectDailySignals(s) : null
   const week = brief ? weekly(s) : null
   const finance = scope === 'budget' ? summary(s) : null
   function reviewSlot() {
@@ -130,6 +146,9 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
     setQuestion('')
     setError('')
     setMonthError('')
+    setAiReply(null)
+    setAiError('')
+    setAiLoading(false)
   }
   function reject() {
     retireDecision()
@@ -159,12 +178,65 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
       month: scope === 'month' ? false : d.month,
     }))
   }
+  async function generateBrief(send = begin()) {
+    briefAbort.current?.abort()
+    const controller = new AbortController()
+    briefAbort.current = controller
+    setBriefError('')
+    setBriefLoading(true)
+    send({ state: 'PROCESSING' })
+    try {
+      const result = await askNodeAI('brief', s, '', controller.signal, {
+        calendarEvents: calendar.items,
+        gmailMessages: gmail.items,
+      })
+      if (briefAbort.current !== controller) return
+      setBriefLoading(false)
+      setBriefReply(result)
+      send({ state: 'READY' })
+    } catch (e) {
+      if (controller.signal.aborted || briefAbort.current !== controller) return
+      setBriefLoading(false)
+      send({ state: 'ERROR' })
+      setBriefError(e instanceof Error ? e.message : 'Unable to generate AI daily brief right now.')
+    }
+  }
+  async function askAI(query: string, send = begin()) {
+    const trimmed = query.trim()
+    if (!trimmed) return
+    aiAbort.current?.abort()
+    const controller = new AbortController()
+    aiAbort.current = controller
+    setError('')
+    setAiError('')
+    setAiReply(null)
+    setAiLoading(true)
+    send({ state: 'PROCESSING' })
+    try {
+      const result = await askNodeAI('ask', s, trimmed, controller.signal, {
+        calendarEvents: calendar.items,
+        gmailMessages: gmail.items,
+      })
+      if (aiAbort.current !== controller) return
+      setAiLoading(false)
+      setAiReply(result)
+      send(result.kind === 'clarify' ? { state: 'CLARIFY' } : { state: 'READY' })
+    } catch (e) {
+      if (controller.signal.aborted || aiAbort.current !== controller) return
+      setAiLoading(false)
+      send({ state: 'ERROR' })
+      setAiError(e instanceof Error ? e.message : 'Unable to reach live AI right now.')
+    }
+  }
   function run(value: string) {
     const send = begin()
     const v = value.trim()
     setText(v)
     setError('')
     setQuestion('')
+    setAiReply(null)
+    setAiError('')
+    setAiLoading(false)
     const local = answer(s, v)
     setReviewOption(null)
     setSubmitted(local ? { query: v, send } : null)
@@ -195,10 +267,8 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
     try {
       preview(preparePilot(s, interpret(s, v)), send)
       setRequest(v)
-    } catch (e) {
-      send({ state: 'ERROR' })
-      setDirty((d) => ({ ...d, text: true }))
-      setError(message(e))
+    } catch {
+      void askAI(v, send)
     }
   }
   async function copy() {
@@ -292,9 +362,15 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
           <div className="pilot-meta">
             <span>
               <HardDrive size={16} aria-hidden />
-              {s.demo ? 'This tab only' : 'On this device'}
+              {cloudSync.status === 'syncing'
+                ? 'Syncing cloud'
+                : cloudSync.status === 'synced'
+                  ? 'Cloud synced'
+                  : cloudSync.status === 'offline'
+                    ? 'Offline'
+                    : 'Live workspace'}
             </span>
-            <time dateTime={s.date}>{prettyDate(s.date)} 2027 · SAST</time>
+            <time dateTime={s.date}>{prettyDate(s.date)} {s.date.slice(0, 4)} · {timeZoneLabel(s.now)}</time>
           </div>
           {greeting && <p className="pilot-note">I’m NODE. What needs your attention?</p>}
           <div className="pilot-tabs" role="group" aria-label="Processing mode">
@@ -412,27 +488,54 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
               </label>
               {!question && !reply && brief && (
                 <section className="pilot-card stack" aria-label="Daily brief">
-                  <div className="pilot-title">
-                    <PillarIcon pillar={first ? fields(s, first).pillar : 'lais'} size={24} standalone />
-                    <h3>
-                      {first?.timing.kind === 'timed' && (
-                        <span className="mono">{clock(first.timing.startMinute)} · </span>
-                      )}
-                      {first ? fields(s, first).title : 'No open goal actions'}
-                    </h3>
+                  <div className="between">
+                    <div className="pilot-title">
+                      <PillarIcon pillar={first ? fields(s, first).pillar : 'lais'} size={24} standalone />
+                      <h3>
+                        {first?.timing.kind === 'timed' && (
+                          <span className="mono">{clock(first.timing.startMinute)} · </span>
+                        )}
+                        {first ? fields(s, first).title : 'No open goal actions'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={briefLoading}
+                      onClick={() => void generateBrief()}
+                    >
+                      <Sparkles size={16} aria-hidden />
+                      {briefLoading ? 'Summarizing…' : briefReply ? 'Refresh brief' : 'AI brief'}
+                    </button>
                   </div>
                   <div className="pilot-pair pilot-metrics">
                     <div className="pilot-meter">
                       <small>Paid MRR</small>
                       <strong className="mono">{money(actual.mrrCents)}</strong>
+                      <small className="muted">Target {money(t.mrrCents)}</small>
                     </div>
                     <div className="pilot-meter">
-                      <small>Clients</small>
-                      <strong className="mono">{actual.activeClients}</strong>
+                      <small>Overdue</small>
+                      <strong className="mono">{signals?.overdue.length ?? 0}</strong>
+                      <small className="muted">
+                        {signals?.overdue.length ? 'Need triage' : 'All caught up'}
+                      </small>
+                    </div>
+                    <div className="pilot-meter">
+                      <small>Client meetings</small>
+                      <strong className="mono">
+                        {signals?.clientMeetings.filter((m) => m.date === s.date).length ?? 0}
+                      </strong>
+                      <small className="muted">
+                        {signals?.clientMeetings.length ?? 0} in next 4 days
+                      </small>
                     </div>
                     <div className="pilot-meter" data-cash="true">
                       <small>{week && week.left < 0 ? 'Week deficit' : 'Week left'}</small>
                       <strong className="mono">{week ? money(week.left) : 'No plan'}</strong>
+                      <small className="muted">
+                        {actual.activeClients} / {t.clients} clients
+                      </small>
                     </div>
                   </div>
                   <small className="muted">
@@ -440,6 +543,70 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
                     {month} targets.
                     {!first && slots[0]?.date === s.date && ' Free at ' + clock(slots[0].minute) + '.'}
                   </small>
+                  {briefError && (
+                    <p className="error" role="alert">
+                      {briefError}
+                    </p>
+                  )}
+                  {briefLoading && (
+                    <p className="muted" role="status" aria-live="polite">
+                      Summarizing overdue items, calendar, inbox, and revenue targets…
+                    </p>
+                  )}
+                  {briefReply && !briefLoading && (
+                    <div className="stack pilot-brief-summary" role="status">
+                      <small className="muted">NODE AI Daily Brief · Grounded on live snapshot</small>
+                      <p>{briefReply.message}</p>
+                      {briefReply.brief && (
+                        <dl className="pilot-brief-grid">
+                          <div>
+                            <dt>Overdue items</dt>
+                            <dd>{briefReply.brief.overdueSummary}</dd>
+                          </div>
+                          <div>
+                            <dt>Calendar &amp; meetings</dt>
+                            <dd>{briefReply.brief.meetingsSummary}</dd>
+                          </div>
+                          <div>
+                            <dt>Inbox highlights</dt>
+                            <dd>{briefReply.brief.inboxSummary}</dd>
+                          </div>
+                          <div>
+                            <dt>Revenue targets</dt>
+                            <dd>{briefReply.brief.revenueSummary}</dd>
+                          </div>
+                        </dl>
+                      )}
+                      {!!briefReply.brief?.nextSteps.length && (
+                        <div className="pilot-brief-steps">
+                          <small className="muted">Suggested next steps</small>
+                          <ul>
+                            {briefReply.brief.nextSteps.map((step) => (
+                              <li key={step}>{step}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {!!briefReply.followUps.length && (
+                        <div className="pilot-actions">
+                          {briefReply.followUps.map((f) => (
+                            <button
+                              key={f}
+                              type="button"
+                              className="btn ghost"
+                              onClick={() => {
+                                setText(f)
+                                run(f)
+                              }}
+                            >
+                              {f}
+                              <ChevronRight size={16} aria-hidden />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
               )}
               {!question && !reply && scope === 'month' && (
@@ -510,7 +677,7 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
                       <details>
                         <summary>Open slots and weekly checkpoints</summary>
                         <div className="stack">
-                          <p>Times are SAST. Choose a free block from 17:00 to add a task manually.</p>
+                          <p>Times are {timeZoneLabel(s.now)}. Choose a free block from 17:00 to add a task manually.</p>
                           {t.checkpoints.length ? (
                             t.checkpoints.map((c) => (
                               <p key={c.id}>
@@ -595,9 +762,18 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
                   />
                 </label>
                 <div className="pilot-actions">
-                  <button className="btn primary" type="submit" disabled={!text.trim()}>
+                  <button className="btn primary" type="submit" disabled={!text.trim() || aiLoading}>
                     {canAnswer(text) || isQuestion(text) ? 'Ask locally' : 'Preview'}
                     <ArrowUpRight size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!text.trim() || aiLoading}
+                    onClick={() => void askAI(text)}
+                  >
+                    <Sparkles size={16} />
+                    {aiLoading ? 'Thinking…' : 'Ask AI'}
                   </button>
                   <button type="button" className="btn ghost" onClick={capture}>
                     <Plus size={16} />
@@ -606,6 +782,42 @@ export default function CommandBar({ mode, onClose, gate, introduce }: Props) {
                 </div>
               </form>
               {warning}
+              {aiError && (
+                <p className="error" role="alert">
+                  {aiError}
+                </p>
+              )}
+              {aiLoading && (
+                <div className="stack pilot-answer" role="status" aria-live="polite">
+                  <p className="muted">NODE AI is checking your snapshot…</p>
+                </div>
+              )}
+              {aiReply && !aiLoading && (
+                <div className="stack pilot-answer" role="status">
+                  <div className="between">
+                    <small className="muted">NODE AI · Grounded on current snapshot</small>
+                  </div>
+                  <p style={{ whiteSpace: 'pre-line' }}>{aiReply.message}</p>
+                  {!!aiReply.followUps.length && (
+                    <div className="pilot-actions">
+                      {aiReply.followUps.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => {
+                            setText(f)
+                            run(f)
+                          }}
+                        >
+                          {f}
+                          <ChevronRight size={16} aria-hidden />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {reply ? (
                 <div className="stack pilot-answer">
                   <p role={reply.cue === 'ERROR' ? 'alert' : 'status'}>{reply.text}</p>

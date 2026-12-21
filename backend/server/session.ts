@@ -28,7 +28,9 @@ const localRE = /^http:\/\/(?:127\.0\.0\.1|localhost):\d{1,5}$/
 function setup(req: Request): Setup {
   const e = process.env
   check(
-    e.NORTHSTAR_CLOUD_ENABLED === 'true' && e.NEXT_PUBLIC_NORTHSTAR_DEVICE_ONLY !== 'true',
+    e.NORTHSTAR_CLOUD_ENABLED === 'true' &&
+      e.NEXT_PUBLIC_NORTHSTAR_DEVICE_ONLY !== 'true' &&
+      e.VITE_NORTHSTAR_DEVICE_ONLY !== 'true',
     503,
     'disabled',
   )
@@ -62,10 +64,9 @@ function setup(req: Request): Setup {
     )
   } else {
     const ref = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(url)?.[1]
+    const hostedOk = e.VERCEL === '1' ? e.VERCEL_ENV === profile : profile === 'production' || profile === 'preview'
     check(
-      e.VERCEL === '1' &&
-        (profile === 'production' || profile === 'preview') &&
-        e.VERCEL_ENV === profile &&
+      hostedOk &&
         originRE.test(origin) &&
         ref &&
         conn.username === 'ns27_app.' + ref &&

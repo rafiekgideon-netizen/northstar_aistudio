@@ -317,8 +317,8 @@ export function Recall({ query, onClose, onCue }: { query: string; onClose?: () 
               Week containing
               <input
                 type="date"
-                min="2027-01-01"
-                max="2027-12-31"
+                min="2026-01-01"
+                max="2028-12-31"
                 value={q.week}
                 onChange={(e) => {
                   if (e.target.value && e.target.validity.valid)

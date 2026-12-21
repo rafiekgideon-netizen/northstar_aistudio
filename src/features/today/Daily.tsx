@@ -33,7 +33,7 @@ import type { Session } from '@/session/model'
 import { usePlanner } from '@/session/Provider'
 import { PillarIcon, pillarLabels } from '@/ui/PillarIcon'
 import { Sheet } from '@/ui/Sheet'
-import { prettyDate as labelDay, clock } from '@/ui/format'
+import { prettyDate as labelDay, clock, deviceTimeZone, timeZoneLabel } from '@/ui/format'
 import {
   ReviewRequired,
   activeProtection,
@@ -79,7 +79,7 @@ const auditFormat = new Intl.DateTimeFormat('en-ZA', {
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
-  timeZone: 'Africa/Johannesburg',
+  timeZone: deviceTimeZone(),
   hour12: false,
 })
 const minuteOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(-2))
@@ -425,7 +425,7 @@ export function EditSheet({
               </label>
             ) : (
               <label className="field">
-                <span>Time · SAST {v.time && <span className="mono" aria-hidden> · {v.time}</span>}</span>
+                <span>Time · {timeZoneLabel()} {v.time && <span className="mono" aria-hidden> · {v.time}</span>}</span>
                 <input
                   name="time"
                   type="time"
@@ -1263,7 +1263,7 @@ export function Momentum() {
               {ratio}
             </h3>
             <p className="da-note">
-              Only closed SAST dates count. Complete one committed North Star action on its date to earn the
+              Only closed local dates ({timeZoneLabel()}) count. Complete one committed North Star action on its date to earn the
               day. Moving work keeps the original commitment.
             </p>
             {!m.days.length && <p>The first day closes at midnight on 1 January.</p>}

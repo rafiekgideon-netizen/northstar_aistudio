@@ -2,7 +2,7 @@
 import { useMemo, useRef, useLayoutEffect, useState, type FormEvent } from 'react'
 import { ArrowUpRight, Check, Pencil, X, RefreshCcw } from 'lucide-react'
 import { PillarIcon, pillarLabels } from '@/ui/PillarIcon'
-import { clock, fullDate, money, prettyDate } from '@/ui/format'
+import { clock, fullDate, money, prettyDate, timeZoneLabel } from '@/ui/format'
 import { useTools } from '@/shell/Tools'
 import { isActiveSheet } from '@/ui/Sheet'
 import { navigate } from '@/shell/navigation'
@@ -196,13 +196,13 @@ function Editor({
               type="date"
               defaultValue={day || s.date}
               required
-              min="2027-01-01"
-              max="2027-12-31"
+              min="2026-01-01"
+              max="2028-12-31"
             />
           </label>
           {movable && (
             <label className="field">
-              Start · SAST
+              Start · {timeZoneLabel()}
               <input
                 name="time"
                 type="time"
@@ -273,7 +273,7 @@ function summary(a: ActionSuggestion) {
       return (
         'Move to ' +
         fullDate(a.toDate) +
-        (a.startMinute !== null ? ' · ' + clock(a.startMinute) + ' SAST' : '')
+        (a.startMinute !== null ? ' · ' + clock(a.startMinute) + ' ' + timeZoneLabel() : '')
       )
     case 'entry':
       return a.title + ' · ' + when(a.timing) + (a.repeat ? ' · weekly through ' + a.repeat.until : '')
@@ -565,7 +565,7 @@ export default function ReviewChanges({ initial, signal, send, request, onClose,
             <p>{request}</p>
           </details>
         ) : <span>{p.source === 'paste' ? 'Copy / Paste' : 'Local'}</span>}
-        <time dateTime={p.referenceDate}>{prettyDate(p.referenceDate)} 2027 · SAST</time>
+        <time dateTime={p.referenceDate}>{prettyDate(p.referenceDate)} {p.referenceDate.slice(0, 4)} · {timeZoneLabel()}</time>
       </div>
       <small className="muted">Approval discards unchecked changes.</small>
       {!current && !posting && (

@@ -18,11 +18,11 @@ import { validateTargets } from '@/features/goal/targets'
 import { assertLayoutOrder } from '@/features/today/layout'
 import type { BoardBlob, BoardThumbnail, DateKey, Instant, Row } from '@/types/planner'
 import { identity, type Session, type Records } from './model'
+import { localDate } from '@/ui/format'
 
 export const demoStart = '2027-05-05T14:55:00.000Z'
 export function dayAt(now: Instant): DateKey {
-  const date = new Date(Date.parse(now) + 7200000).toISOString().slice(0, 10)
-  return date < '2027-01-01' ? '2027-01-01' : date > '2027-12-31' ? '2027-12-31' : (date as DateKey)
+  return localDate(now) as DateKey
 }
 function freeze<T>(thing: T): T {
   if (thing && typeof thing === 'object' && !Object.isFrozen(thing)) {

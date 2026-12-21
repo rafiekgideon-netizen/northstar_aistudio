@@ -1,5 +1,5 @@
 'use client'
-import { usePathname } from 'next/navigation'
+import { usePathname } from './navigation'
 import { useState, useCallback, useEffect, useRef, type MouseEvent } from 'react'
 import {
   CalendarDays,
@@ -12,25 +12,33 @@ import {
   Settings2,
   Sun,
   Target,
-  FlaskConical,
-  RefreshCcw,
+  RefreshCw,
   ShieldCheck,
-  UserRound,
+  LogOut,
+  Mail,
+  Sparkles,
 } from 'lucide-react'
-import { usePlanner } from '@/session/Provider'
+import { usePlanner, type CloudSyncState } from '@/session/Provider'
+import { useLiveWorkspace } from '@/lib/WorkspaceContext'
 import { Brand, PillarIcon, pillarLabels } from '@/ui/PillarIcon'
 import type { Pillar } from '@/types/planner'
 import { Sheet } from '@/ui/Sheet'
+import BriefStudio from '@/features/brief/BriefStudio'
 import Goal from '@/features/goal/Goal'
 import Today from '@/features/today/Today'
-import { dayNumber } from '@/contract/calendar'
 import { ShellStatus } from './Worker'
-import { fullDate, localDate, sastTime } from '@/ui/format'
+import {
+  dayOfYear,
+  daysInYear,
+  deviceTimeZone,
+  formatLocalTimeFromIso,
+  fullDate,
+  localDate,
+  localTime,
+  timeZoneLabel,
+} from '@/ui/format'
 import Board from '@/features/board/Board'
 import RecoveryTools from '@/features/recovery/RecoveryTools'
-import { devicePreview } from '@/session/deployment'
-import { InspectChanges } from '@/session/InspectChanges'
-import type { SyncStatus } from '@/session/sync'
 import Budget from '@/features/budget/Budget'
 import { ImportProvider } from '@/features/budget/statements/Import'
 import Plan, { PlanProvider } from '@/features/plan/Plan'
@@ -45,80 +53,132 @@ import { ToolsContext, type Tools, type PilotMode, type BudgetMode, type BudgetT
 import { afterLayer, navigate, type Route } from './navigation'
 import './shell.css'
 
-function syncLabel(sync: SyncStatus | null) {
-  if (!sync) return 'Checking'
-  if (sync.state === 'pending') return 'Pending · ' + sync.pending
-  if (sync.state === 'conflict') return 'Needs review'
-  if (sync.state === 'auth') return 'Sign in to resume'
-  if (sync.state === 'offline') return 'Offline · ' + sync.pending
-  if (sync.state === 'synced' && sync.lastSync) return 'Synced at ' + sastTime(sync.lastSync)
-  return 'On this device'
+function cloudLabel(cloud: CloudSyncState) {
+  if (cloud.status === 'syncing') return 'Syncing…'
+  if (cloud.status === 'offline') return 'Offline'
+  if (cloud.status === 'error') return 'Sync retry needed'
+  if (cloud.status === 'synced' && cloud.lastSyncedAt) {
+    return 'Synced ' + localTime(cloud.lastSyncedAt)
+  }
+  return 'Cloud ready'
 }
-const slots = ['Today', 'Plan', 'Goal', 'Budget', 'Board'] as const
+
+const slots = ['Today', 'Plan', 'Goal', 'Budget', 'Board', 'AI Brief'] as const
+
+function routeIndex(pathname: string): number {
+  if (pathname.startsWith('/plan')) return 1
+  if (pathname === '/goal') return 2
+  if (pathname === '/budget') return 3
+  if (pathname === '/board') return 4
+  if (pathname === '/brief') return 5
+  return 0
+}
+
+function routeLabel(pathname: string): string {
+  if (pathname === '/plan/year') return 'Plan · Year'
+  if (pathname.startsWith('/plan')) return 'Plan · Month'
+  if (pathname === '/goal') return 'Goal'
+  if (pathname === '/budget') return 'Budget'
+  if (pathname === '/board') return 'Board'
+  if (pathname === '/brief') return 'AI Brief'
+  return 'Today'
+}
+
 function Preferences({ close }: { close: () => void }) {
-  const { s, restart, haptics, setHaptics, theme, setTheme, durable, sync, connect, signOut, retry } =
-    usePlanner()
-  const linked = durable?.db.workspace.mode === 'linked'
+  const { s, haptics, setHaptics, theme, setTheme, cloudSync, account, signOut } = usePlanner()
+  const workspace = useLiveWorkspace()
   const canVibrate = typeof navigator.vibrate === 'function'
+  const initials = (account?.displayName || account?.email || 'N')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('')
+
   return (
     <Sheet title="Settings" onClose={close}>
       <div className="stack settings">
-        <div className="setting-summary">
-          <p className="session-line">
-            <ShieldCheck size={20} aria-hidden />
-            {s.demo ? 'Session only · Reloading clears changes' : linked ? syncLabel(sync) : 'On this device'}
-          </p>
-          <p>
-            {s.demo
-              ? 'Sample workspace · Synthetic entries'
-              : linked
-                ? 'Private account · Saved locally first'
-                : 'Saved in this browser. Export a backup before clearing site data or changing devices.'}
-          </p>
-          {durable && (
-            <div className="stack">
-              {linked ? (
-                <>
-                  <p className="sync-counts mono">
-                    <span>Pending · {sync?.pending ?? '…'}</span>
-                    <span>Conflicts · {sync?.conflicts ?? '…'}</span>
-                  </p>
-                  {!!sync?.groups.length && (
-                    <details>
-                      <summary>Inspect changes</summary>
-                      <ul>
-                        {sync.groups.map((group, i) => (
-                          <li key={i}>{group}</li>
-                        ))}
-                      </ul>
-                      <InspectChanges repo={durable} />
-                    </details>
-                  )}
-                  {sync?.state === 'conflict' && (
-                    <p>
-                      Conflicting records are held for review. Export a backup and compare the last confirmed
-                      records before resolving differences.
-                    </p>
-                  )}
-                  <button className="btn" onClick={retry}>
-                    Retry now
-                  </button>
-                  <p className="muted">Signing out locks every tab. Unsent changes stay on this device.</p>
-                  <button className="btn" onClick={signOut}>
-                    Sign out and lock
-                  </button>
-                </>
+        <div className="setting-summary stack">
+          {account && (
+            <div className="account-profile-row">
+              {account.photoURL ? (
+                <img
+                  src={account.photoURL}
+                  alt={account.displayName}
+                  className="account-avatar"
+                  referrerPolicy="no-referrer"
+                />
               ) : (
-                devicePreview() ? <p>Private preview · Use test data only. Cloud access is off.</p> : <button className="btn settings-route" onClick={connect}>
-                  <UserRound size={20} aria-hidden />
-                  Connect account
-                  <ChevronRight size={18} aria-hidden />
-                </button>
+                <span className="account-avatar-fallback" aria-hidden>
+                  {initials}
+                </span>
               )}
+              <div className="account-meta">
+                <strong>{account.displayName}</strong>
+                <span>{account.email}</span>
+              </div>
             </div>
           )}
+          <p className="session-line">
+            <ShieldCheck size={18} aria-hidden />
+            {cloudLabel(cloudSync)}
+          </p>
+          {cloudSync.error && <p className="error">{cloudSync.error}</p>}
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              disabled={cloudSync.status === 'syncing'}
+              onClick={cloudSync.syncNow}
+            >
+              <RefreshCw size={16} aria-hidden />
+              Sync now
+            </button>
+            <button type="button" className="btn ghost" onClick={signOut}>
+              <LogOut size={16} aria-hidden />
+              Sign out
+            </button>
+          </div>
         </div>
+
+        <section className="setting-group stack">
+          <h3>Google Workspace</h3>
+          <p className="muted">
+            Read-only access to Gmail and Google Calendar. NORTHSTAR 27 never sends messages or alters events.
+          </p>
+          <p className="session-line">
+            <CalendarDays size={16} aria-hidden />
+            Calendar · {workspace.calendar.needsReauth ? 'Reconnect needed' : `${workspace.calendar.items.length} events loaded`}
+          </p>
+          <p className="session-line">
+            <Mail size={16} aria-hidden />
+            Gmail · {workspace.gmail.needsReauth ? 'Reconnect needed' : `${workspace.gmail.items.length} messages loaded`}
+          </p>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            {workspace.calendar.needsReauth || workspace.gmail.needsReauth ? (
+              <button
+                type="button"
+                className="btn primary"
+                disabled={workspace.reconnecting}
+                onClick={() => void workspace.reconnect()}
+              >
+                {workspace.reconnecting ? 'Reconnecting…' : 'Reconnect Google'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn"
+                disabled={workspace.calendar.loading || workspace.gmail.loading}
+                onClick={() => void workspace.refreshAll()}
+              >
+                <RefreshCw size={16} aria-hidden />
+                Refresh inbox & calendar
+              </button>
+            )}
+          </div>
+        </section>
+
         <RecoveryTools />
+
         <section className="setting-group stack">
           <h3>Appearance</h3>
           <div className="theme-switch" role="group" aria-label="Appearance" aria-keyshortcuts="Alt+Shift+L">
@@ -133,6 +193,7 @@ function Preferences({ close }: { close: () => void }) {
           </div>
           <small className="muted">Alt + Shift + L switches theme in any view.</small>
         </section>
+
         <section className="setting-group stack">
           <h3>Feedback</h3>
           <label className="row">
@@ -151,11 +212,14 @@ function Preferences({ close }: { close: () => void }) {
             Motion follows your device preferences.
           </p>
         </section>
+
         <div className="setting-group stack">
           <h3>Time and currency</h3>
-          <p>Africa/Johannesburg · ZAR</p>
+          <p>
+            {deviceTimeZone()} · ZAR
+          </p>
           <p className="muted">
-            {fullDate(localDate(s.now))} · {sastTime(s.now)} SAST
+            {fullDate(localDate(s.now))} · {localTime(s.now)} {timeZoneLabel(s.now)}
           </p>
           <details className="pillar-key">
             <summary>Calendar symbols</summary>
@@ -171,52 +235,21 @@ function Preferences({ close }: { close: () => void }) {
             </ul>
           </details>
         </div>
+
         <div className="setting-group stack">
           <h3>Co-Pilot memory</h3>
           <MemoryControls />
         </div>
+
         <div className="setting-group stack">
-          <h3>Offline app</h3>
+          <h3>Offline cache</h3>
           <ShellStatus />
-        </div>
-        <div className="setting-group stack">
-          <h3>Workspace</h3>
-          <p className="muted">
-            {s.demo
-              ? 'Restarting or leaving clears sample edits. Leaving opens your saved planner.'
-              : 'The sample opens separately. Reloading clears sample changes.'}
-          </p>
-          <button
-            className="btn"
-            onClick={() => {
-              if (restart(true)) close()
-            }}
-          >
-            <FlaskConical size={18} />
-            {s.demo ? 'Restart sample day' : 'Try sample day'}
-          </button>
-          {s.demo && (
-            <button
-              className="btn danger"
-              onClick={() => {
-                if (
-                  (s.revision ||
-                    document.querySelector('[data-pending-statement]') ||
-                    window.confirm('Leave the temporary sample and return to your saved planner?')) &&
-                  restart(false)
-                )
-                  close()
-              }}
-            >
-              <RefreshCcw size={18} />
-              Leave sample and reset
-            </button>
-          )}
         </div>
       </div>
     </Sheet>
   )
 }
+
 function scopeFor(path: string): PilotMode {
   return path === '/goal'
     ? 'goal'
@@ -226,29 +259,24 @@ function scopeFor(path: string): PilotMode {
         ? 'month'
         : 'daily'
 }
+
 export default function Experience() {
   const path = usePathname()
-  const { s, selectDate, restart, durable, sync, connect } = usePlanner()
-  const linked = durable?.db.workspace.mode === 'linked'
-  const status = s.demo ? 'Sample' : linked ? syncLabel(sync) : 'Device'
+  const { s, selectDate, cloudSync, notify } = usePlanner()
+  const workspace = useLiveWorkspace()
+  const status = cloudLabel(cloudSync)
   const [compact, collapse] = useState(false)
   const [settings, open] = useState(false)
-  const [acknowledged, ack] = useState(() => {
-    try {
-      return localStorage.getItem('ns27:choice') === 'local'
-    } catch {
-      return false
-    }
-  })
   const [budgetTarget, setTarget] = useState<BudgetTarget | null>(null)
   const [budgetMode, setBudgetMode] = useState<BudgetMode>('weekly')
   const [modal, show] = useState<PilotMode | 'capture' | 'result' | 'week' | 'monthReview' | null>(null)
   const [planPath, rememberPath] = useState<Route>(path === '/plan/year' ? '/plan/year' : '/plan')
   const inPlan = path.startsWith('/plan')
   const current = scopeFor(path)
-  // Workspace keys this subtree to one in-memory owner, including across routes.
   const [gate] = useState(createReceiptGate)
   const [introduced, setIntroduced] = useState(false)
+  const prevIdxRef = useRef<number>(routeIndex(path))
+  const [routeDir, setRouteDir] = useState<'forward' | 'back' | 'none'>('none')
   const pilotOpen = modal !== null && !['capture', 'result', 'week', 'monthReview'].includes(modal)
   const close = () => {
     if (pilotOpen) setIntroduced(true)
@@ -270,6 +298,7 @@ export default function Experience() {
     openResult: () => afterLayer(() => show('result')),
     openReview: (period) => afterLayer(() => show(period === 'week' ? 'week' : 'monthReview')),
   }
+
   useEffect(() => {
     function key(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -280,12 +309,16 @@ export default function Experience() {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
+
   const last = useRef(path)
   const positions = useRef<Record<string, number>>({})
   useEffect(() => {
     if (path === '/plan/year' || path === '/plan/month' || path === '/plan')
       queueMicrotask(() => rememberPath(path))
     if (last.current !== path) {
+      const nextIdx = routeIndex(path)
+      setRouteDir(nextIdx >= prevIdxRef.current ? 'forward' : 'back')
+      prevIdxRef.current = nextIdx
       window.scrollTo(0, positions.current[path] ?? 0)
       document.querySelector<HTMLElement>('main')?.focus({ preventScroll: true })
       last.current = path
@@ -296,6 +329,7 @@ export default function Experience() {
     window.addEventListener('scroll', save)
     return () => window.removeEventListener('scroll', save)
   }, [path])
+
   const click = (e: MouseEvent, href: Route) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
     e.preventDefault()
@@ -304,13 +338,32 @@ export default function Experience() {
       window.scrollTo(0, 0)
     } else navigate(href)
   }
-  const todayNumber = dayNumber(s.date) + 1
+
+  const activeYear = Number(s.date.slice(0, 4)) || new Date().getFullYear()
+  const activeDayNumber = dayOfYear(s.date)
+  const yearTotalDays = daysInYear(activeYear)
+  const tzAbbr = timeZoneLabel(s.now)
+
+  const todayEventsCount = workspace.calendar.items.filter(
+    (ev) => ev.startDate <= s.today && ev.endDate >= s.today,
+  ).length
+
+  async function handleQuickCalendarSync() {
+    if (workspace.calendar.needsReauth) {
+      await workspace.reconnect()
+      return
+    }
+    await workspace.calendar.refresh()
+    notify('Google Calendar synced for today.')
+  }
+
   const handleSettings = (
     <button type="button" className="nav-settings" onClick={() => open(true)} aria-label="Settings">
       <Settings2 size={21} />
       <span>Settings</span>
     </button>
   )
+
   return (
     <ToolsContext.Provider value={tools}>
       <RecallProvider>
@@ -319,8 +372,26 @@ export default function Experience() {
             <div className="application" data-collapsed={compact}>
               <header className="phone-top">
                 <Brand />
-                <span className="status-dot">{status}</span>
-                <time className="shell-time">{sastTime(s.now)} SAST</time>
+                <time className="shell-time">
+                  {localTime(s.now)} {tzAbbr}
+                </time>
+                <button
+                  type="button"
+                  className="cal-sync-icon"
+                  aria-label={
+                    workspace.calendar.needsReauth
+                      ? 'Reconnect Google Calendar'
+                      : 'Sync today Google Calendar events'
+                  }
+                  disabled={workspace.calendar.loading || workspace.reconnecting}
+                  onClick={() => void handleQuickCalendarSync()}
+                >
+                  <RefreshCw
+                    size={18}
+                    className={workspace.calendar.loading || workspace.reconnecting ? 'ns-spin' : ''}
+                    aria-hidden
+                  />
+                </button>
                 {handleSettings}
               </header>
               <aside className="rail">
@@ -349,7 +420,9 @@ export default function Experience() {
                             ? '/goal'
                             : label === 'Board'
                               ? '/board'
-                              : '/budget'
+                              : label === 'AI Brief'
+                                ? '/brief'
+                                : '/budget'
                     const Icon =
                       label === 'Today'
                         ? Sun
@@ -359,7 +432,9 @@ export default function Experience() {
                             ? Target
                             : label === 'Board'
                               ? PanelsTopLeft
-                              : Wallet
+                              : label === 'AI Brief'
+                                ? Sparkles
+                                : Wallet
                     return (
                       <a
                         key={label}
@@ -398,69 +473,74 @@ export default function Experience() {
                 <div className="rail-foot">
                   <div className="rail-day">
                     <div className="between">
-                      <b>2027</b>
-                      <time className="shell-time">{sastTime(s.now)} SAST</time>
+                      <b>{activeYear}</b>
+                      <time className="shell-time">
+                        {localTime(s.now)} {tzAbbr}
+                      </time>
                     </div>
-                    <span className="mono">Day {todayNumber} / 365</span>
-                    <progress value={todayNumber} max="365" aria-label="Selected day of 2027" />
+                    <span className="mono">
+                      Day {activeDayNumber} / {yearTotalDays}
+                    </span>
+                    <progress
+                      value={activeDayNumber}
+                      max={yearTotalDays}
+                      aria-label={`Selected day of ${activeYear}`}
+                    />
                   </div>
                   <div className="status-row">
-                    <ShieldCheck size={19} />
-                    {s.demo ? 'Sample session' : linked ? syncLabel(sync) : 'On this device'}
+                    <ShieldCheck size={19} aria-hidden />
+                    {status}
                   </div>
                 </div>
               </aside>
               <main tabIndex={-1}>
-                {!s.demo && !linked && !acknowledged && (
-                  <aside className="session-banner panel" aria-label="Session controls">
-                    <button
-                      aria-labelledby="device-label"
-                      aria-describedby="device-lifetime"
-                      onClick={() => {
-                        ack(true)
-                        try {
-                          localStorage.setItem('ns27:choice', 'local')
-                        } catch {
-                          /* Already saved in IndexedDB */
-                        }
-                      }}
-                    >
-                      <ShieldCheck size={20} aria-hidden />
-                      <span>
-                        <strong id="device-label">Use on this device</strong>
-                        <small id="device-lifetime">Save in this browser across visits.</small>
+                <header className="workspace-topbar" aria-label="Workspace actions">
+                  <div className="workspace-topbar-title">
+                    <span>{routeLabel(path)}</span>
+                    <span className="cal-sync-meta" aria-hidden>·</span>
+                    <time className="cal-sync-meta">
+                      {fullDate(s.today)} · {localTime(s.now)} {tzAbbr}
+                    </time>
+                  </div>
+                  <div className="workspace-topbar-actions">
+                    {!workspace.calendar.needsReauth && (
+                      <span className="cal-sync-meta">
+                        {todayEventsCount} today
+                        {workspace.calendar.lastSyncedAt
+                          ? ` · ${formatLocalTimeFromIso(workspace.calendar.lastSyncedAt)}`
+                          : ''}
                       </span>
-                      <ChevronRight size={18} aria-hidden />
-                    </button>
-                    {devicePreview() ? (
-                      <p>Private preview · Test data only</p>
-                    ) : (
-                      <button onClick={connect} aria-labelledby="account-label" aria-describedby="account-path">
-                        <UserRound size={20} aria-hidden />
-                        <span>
-                          <strong id="account-label">Connect account</strong>
-                          <small id="account-path">Sign in to compare planners.</small>
-                        </span>
-                        <ChevronRight size={18} aria-hidden />
-                      </button>
                     )}
-                    <button onClick={() => restart(true)} aria-labelledby="sample-label" aria-describedby="sample-lifetime">
-                      <FlaskConical size={20} aria-hidden />
-                      <span>
-                        <strong id="sample-label">Try sample day</strong>
-                        <small id="sample-lifetime">Session only · Reloading clears changes</small>
-                      </span>
-                      <ChevronRight size={18} aria-hidden />
+                    <button
+                      type="button"
+                      className="cal-sync-btn"
+                      disabled={workspace.calendar.loading || workspace.reconnecting}
+                      onClick={() => void handleQuickCalendarSync()}
+                    >
+                      <RefreshCw
+                        size={15}
+                        className={workspace.calendar.loading || workspace.reconnecting ? 'ns-spin' : ''}
+                        aria-hidden
+                      />
+                      {workspace.calendar.needsReauth
+                        ? workspace.reconnecting
+                          ? 'Reconnecting…'
+                          : 'Reconnect Calendar'
+                        : workspace.calendar.loading
+                          ? 'Syncing…'
+                          : 'Sync Calendar'}
                     </button>
-                  </aside>
-                )}
-                <div className="route" key={path}>
+                  </div>
+                </header>
+                <div className="route" key={path} data-dir={routeDir}>
                   {path === '/board' ? (
                     <Board />
                   ) : path === '/goal' ? (
                     <Goal />
                   ) : path === '/budget' ? (
                     <Budget />
+                  ) : path === '/brief' ? (
+                    <BriefStudio />
                   ) : inPlan ? (
                     <Plan mode={path === '/plan/year' ? 'year' : 'month'} />
                   ) : (

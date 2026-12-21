@@ -17,10 +17,11 @@ import { PillarIcon } from '@/ui/PillarIcon'
 import { useTools } from '@/shell/Tools'
 import type { BudgetGroup, MonthKey } from '@/types/planner'
 import { budgetDate, budgetPortions } from '@/contract/budget'
-import { fullDate, prettyDate, money, sastTime } from '@/ui/format'
+import { fullDate, prettyDate, money, localTime, timeZoneLabel } from '@/ui/format'
 import { weekly, weeklyRows, monthlyRows, byMonth, payday, summary, transactions, graph } from './selectors'
 import { ImportButton, useImport } from './statements/Import'
 import { BudgetSheet } from './BudgetSheet'
+import { AIBudgetInsights } from './AIBudgetInsights'
 import {
   Item,
   Rows,
@@ -85,11 +86,9 @@ export default function Budget() {
   const u = summary(s, m)
   const recent = transactions(s).filter((t) => t.date.startsWith(m))
   const when =
-    s.phase === 'preview'
-      ? '2027 planning preview'
-      : s.phase === 'review'
-        ? '31 December 2027 · Year in review'
-        : fullDate(s.today) + ' · ' + sastTime(s.now) + ' SAST'
+    s.phase === 'review'
+      ? '31 December 2027 · Year in review'
+      : fullDate(s.today) + ' · ' + localTime(s.now) + ' ' + timeZoneLabel(s.now)
   return (
     <div className="bu-root stack">
       <div className="bu-tools">
@@ -150,8 +149,9 @@ export default function Budget() {
           Plan now. Actual transactions start on 1 January 2027. Use the sample workspace to try posting.
         </p>
       )}
+      <AIBudgetInsights month={m} />
       <div className="bu-split">
-        <div className="stack">
+        <div className="stack ns-tab-pane" key={mode}>
           {mode === 'weekly' ? (
             <Week u={u} open={show} />
           ) : mode === 'monthly' ? (

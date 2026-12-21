@@ -4,7 +4,7 @@ import { useMemo, useState, useRef, useEffect, type FormEvent } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, History, LockKeyhole, Pencil, Undo2 } from 'lucide-react'
 import { replayGoal, goalRack } from '@/contract/goal'
 import { usePlanner } from '@/session/Provider'
-import { money, prettyDate, fullDate } from '@/ui/format'
+import { money, prettyDate, fullDate, deviceTimeZone, timeZoneLabel } from '@/ui/format'
 import { PillarIcon } from '@/ui/PillarIcon'
 import { Rack } from '@/ui/Rack'
 import { Sheet } from '@/ui/Sheet'
@@ -19,6 +19,7 @@ import type {
 import { ActionRow, AddAction } from '../today/Daily'
 import { fields, momentumSummary } from '../today/calendar'
 import { Agreements, ResultButton, Results } from './Results'
+import { AIWeeklyCoaching } from './AIWeeklyCoaching'
 import {
   applyForecast,
   getPlan,
@@ -42,7 +43,7 @@ const stamp = (instant: string) =>
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'Africa/Johannesburg',
+    timeZone: deviceTimeZone(),
   }).format(new Date(instant))
 const clients = (n: number) => `${n} client${n === 1 ? '' : 's'}`
 const pair = (target: TargetLevels) => money(target.mrrCents) + ' · ' + clients(target.clients)
@@ -144,11 +145,9 @@ export default function Goal() {
         <div>
           <h1>Goal</h1>
           <p className="ng-caption">
-            {s.phase === 'preview'
-              ? '2027 planning preview'
-              : s.phase === 'review'
-                ? '31 December 2027 · Year in review'
-                : fullDate(s.today)}
+            {s.phase === 'review'
+              ? '31 December 2027 · Year in review'
+              : fullDate(s.today)}
           </p>
         </div>
         <ResultButton onSaved={() => setTrack('Results')} />
@@ -267,6 +266,7 @@ export default function Goal() {
         </section>
         <Agreements />
       </div>
+      <AIWeeklyCoaching />
       <Trajectory selected={selected} onSelect={setSelected} onEdit={setEditing} />
       {editing && <TargetEditor original={editing} onClose={() => setEditing(null)} />}
       {forecast && <Forecast free={free} onClose={() => setForecast(false)} />}
@@ -303,7 +303,7 @@ function Ledger({ track, onSelect }: { track: Track; onSelect: (track: Track) =>
           </button>
         ))}
       </div>
-      <div className="panel ng-records" key={track}>
+      <div className="panel ng-records ns-tab-pane" key={track}>
         {track === 'Results' ? (
           <Results />
         ) : (
@@ -817,7 +817,7 @@ export function TargetEditor({ original, onClose }: { original: MonthlyTarget; o
               <div className="ng-box" key={h.id}>
                 <h3>{h.reason}</h3>
                 <small>
-                  {stamp(h.approvedAt)} SAST · Revision {h.resultingRevision}
+                  {stamp(h.approvedAt)} {timeZoneLabel(h.approvedAt)} · Revision {h.resultingRevision}
                 </small>
                 {h.before && h.after && (
                   <>
@@ -966,7 +966,7 @@ function Forecast({ free, onClose }: { free: Openings; onClose: () => void }) {
       <div id="ng-projection" className="ng-form stack">
         {proposal ? (
           <>
-            <h3>Q2–Q4 review · {stamp(s.now)} SAST</h3>
+            <h3>Q2–Q4 review · {stamp(s.now)} {timeZoneLabel(s.now)}</h3>
             <p>
               Available workdays determine the share of each gap before the next fixed checkpoint. Q1, closed
               months, fixed targets and December stay unchanged. Partial clients round down.
@@ -1018,7 +1018,7 @@ function Forecast({ free, onClose }: { free: Openings; onClose: () => void }) {
               </p>
             )}
             <p className="ng-caption">
-              Estimates use free 25-minute blocks from 17:00 SAST. Weekends, protected dates and 15–31
+              Estimates use free 25-minute blocks from 17:00 {timeZoneLabel(s.now)}. Weekends, protected dates and 15–31
               December stay clear. Audits in the last 30 days may convert after the deadline.
             </p>
             {model.estimates.map((v) => (
@@ -1077,7 +1077,7 @@ function Forecast({ free, onClose }: { free: Openings; onClose: () => void }) {
             <div className="ng-box">
               <h3>{p.suggestedAudits === null ? 'Building a baseline' : 'Observed conversion'}</h3>
               <p className="mono">
-                {model.from} to {model.to} · SAST
+                {model.from} to {model.to} · {timeZoneLabel(s.now)}
               </p>
               <p>
                 {p.audited} mature audits · {p.linkedWins} linked wins

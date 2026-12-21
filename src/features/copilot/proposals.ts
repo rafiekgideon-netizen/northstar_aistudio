@@ -1,4 +1,4 @@
-import matches from '@/generated/proposal.cjs'
+import matches from '@/generated/proposal.js'
 import { approvedSubset, parseProposal } from '@/contract/review'
 import { dayNumber, moveOccurrence, mondayWeekday, plannerDate } from '@/contract/calendar'
 import { identity, row, type Session, type Records } from '@/session/model'
@@ -6,7 +6,7 @@ import { activeProtection, fields, saveEntry, undoCalendar } from '@/features/to
 import { reviseTarget, getPlan, endDate } from '@/features/goal/targets'
 import { reallocate, saveBudget, undoBudget } from '../budget/commands'
 import { byMonth, summary, weekly, weeklyRows, monthlyRows } from '../budget/selectors'
-import { money, clock, fullDate, sastTime } from '@/ui/format'
+import { money, clock, fullDate, localTime, timeZoneLabel } from '@/ui/format'
 import type {
   ActionSuggestion,
   ApprovedCommand,
@@ -134,7 +134,7 @@ export function when(t: EntryTiming) {
   return (
     fullDate(t.startDate) +
     (t.endDate === t.startDate ? '' : ' – ' + fullDate(t.endDate)) +
-    (t.kind === 'timed' ? ` · ${clock(t.startMinute)} SAST · ${duration(t)} min` : ' · all day')
+    (t.kind === 'timed' ? ` · ${clock(t.startMinute)} ${timeZoneLabel()} · ${duration(t)} min` : ' · all day')
   )
 }
 export function occurrence(s: Session, id: string) {
@@ -180,7 +180,7 @@ function book(s: Session, a: Extract<ActionSuggestion, { kind: 'move' | 'entry' 
     const slot = o.timing
     check(slot.startDate >= s.today, 'Choose a future slot.')
     if (slot.kind === 'timed' && slot.startDate === s.today && s.phase === 'active')
-      check(clock(slot.startMinute) >= sastTime(s.now), 'This start time has passed. Choose a later slot.')
+      check(clock(slot.startMinute) >= localTime(s.now), 'This start time has passed. Choose a later slot.')
     if (item.pillar === 'lais') {
       check(
         slot.kind === 'timed' && slot.startMinute >= 1020 && slot.endDate === slot.startDate,

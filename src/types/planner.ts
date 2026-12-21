@@ -1,8 +1,8 @@
 /** NORTHSTAR 27 v4 · Stage 2. Units and identifiers are valid only after boundary validation. */
 export type Id = string
 export type OwnerId = string
-export type DateKey = `2027-${string}-${string}` // YYYY-MM-DD, SAST
-export type MonthKey = `2027-${string}` // YYYY-MM
+export type DateKey = `${number}-${string}-${string}` // YYYY-MM-DD, device local timezone
+export type MonthKey = `2027-${string}` // YYYY-MM (target year)
 export type Instant = string // ISO 8601 UTC, milliseconds and Z
 export type Cents = number // safe integer ZAR cents
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7 // Monday = 1

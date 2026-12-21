@@ -6,6 +6,7 @@ import { identity, type Records } from '@/session/model'
 import { replayGoal } from '@/contract/goal'
 import { expenseCandidates } from '@/contract/budget'
 import { summary } from '@/features/budget/selectors'
+import { localDate } from '@/ui/format'
 import type { BackupRows, BoardBlob, Row } from '@/types/planner'
 import { disposable, temporaryId } from './temporary'
 import {
@@ -93,7 +94,7 @@ export async function exportBackup(db: PlannerDatabase) {
     missingMediaIds: backup.missingMediaIds,
     name:
       'NORTHSTAR_27_' +
-      new Date(Date.parse(backup.createdAt) + 7200000).toISOString().slice(0, 10) +
+      localDate(backup.createdAt) +
       '_' +
       backup.completeness +
       '_v2.json',

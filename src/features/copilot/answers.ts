@@ -1,5 +1,5 @@
 import type { Session } from '@/session/model'
-import { clock, money, prettyDate } from '@/ui/format'
+import { clock, money, prettyDate, deviceTimeZone } from '@/ui/format'
 import { activeProtection, dayEntries, fields } from '../today/calendar'
 import { gaps, target } from './planning'
 
@@ -123,7 +123,7 @@ function goalGaps(s: Session): LocalAnswer {
   const count = (n: number) => `${n} client${n === 1 ? '' : 's'}`
   const month = new Date(t.month + '-01T12:00:00Z').toLocaleDateString('en-ZA', {
     month: 'long',
-    timeZone: 'Africa/Johannesburg',
+    timeZone: deviceTimeZone(),
   })
   const revenueGap = Math.max(0, annual.mrrCents - actual.mrrCents)
   const clientGap = Math.max(0, annual.clients - actual.activeClients)
