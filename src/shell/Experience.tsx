@@ -1,5 +1,5 @@
 'use client'
-import { usePathname } from './navigation'
+import { usePathname } from 'next/navigation'
 import { useState, useCallback, useEffect, useRef, type MouseEvent } from 'react'
 import {
   CalendarDays,
